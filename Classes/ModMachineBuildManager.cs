@@ -26,6 +26,7 @@ public class ModMachineBuildManager
 	public struct CustomMachineData()
 	{
 		public int version = 1;
+		public bool usesBundles = false;
 		public List<MaterialData> mainMatData = [new(), new(), new(), new()];
 		public List<MaterialData> subMatData = [new(), new(), new(), new()];
 	}
@@ -34,9 +35,9 @@ public class ModMachineBuildManager
 	public static Material[] mainMaterials = [null, null, null, null];
 	public static Material[] subMaterials = [null, null, null, null];
 
-	private static List<MaterialData> copiedMatData = null;
-	private static CustomMachineData customMachineData = new();
-	private static int currentEditMaterialIndex = -1;
+	public static List<MaterialData> copiedMatData = null;
+	public static List<CustomMachineData> customMachineDatas = [new(),new(),new(),new(),new(),new()];
+	public static int currentEditMaterialIndex = -1;
 
 	private static bool setShaderOnce = true;
 	public static void SetMechShader(Shader shader)
@@ -75,14 +76,13 @@ public class ModMachineBuildManager
 	private static void UpdateCustomMachineData(CustomMachineData data, BuildMachine build = null)
 	{
 		if (data.version < 1) data.version = 1; // Test upgrader
-		customMachineData = data;
+		customMachineDatas[0] = data;
 	}
 
 	private static void ReassignMaterials(Renderer Ren, bool IsSub, Il2CppSystem.Collections.Generic.List<Material> premadeArray = null)
 	{
 		Material[] customMats = IsSub ? subMaterials : mainMaterials;
 		Il2CppSystem.Collections.Generic.List<Material> newMats = new(Ren.sharedMaterials.Count);
-		Plugin.LogInfo(IsSub);
 
 		for (int i = 0; i < Ren.sharedMaterials.Count; i++)
 		{
@@ -132,6 +132,8 @@ public class ModMachineBuildManager
 
 	private static void OnLoadMachine(string FileName, BuildMachine build = null)
 	{
+		Plugin.LogInfo(FileName);
+		if (!FileName.StartsWith("Machine")) return;
 		string slotNum = FileName[11..14];
 
 		if (File.Exists(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json")))
@@ -151,67 +153,19 @@ public class ModMachineBuildManager
 	public static void OnSaveMachine(string FileName)
 	{
 		string slotNum = FileName[11..14];
-		string json = JsonSerializer.Serialize(customMachineData, Plugin.jsonSerializerOptions);
+		string json = JsonSerializer.Serialize(customMachineDatas[0], Plugin.jsonSerializerOptions);
 
 		Directory.CreateDirectory(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}"));
 
 		File.WriteAllText(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json"), json);
 	}
 
-	[HarmonyPostfix]
-	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Paint_OpenMatSettings))]
-	public static void MachineDesignerUI_OpenMatSettings(MachineDesignerUI __instance, int MatNum, ref bool __runOriginal)
-	{
-		if (MatNum > 6)
-		{
-			__runOriginal = false;
-			__instance.Paint_MatSetting_Sectors[1].active = true; // Metallic
-			__instance.Paint_MatSetting_Sectors[2].active = true; // Pearl (for glass, smoothness)
-			__instance.Paint_MatSetting_Sectors[2].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "SMOOTHNESS";
-			__instance.Paint_MatSetting_Sectors[3].active = MatNum != 7; // Matte
-		}
-		else
-			__instance.Paint_MatSetting_Sectors[2].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "MATTE";
-	}
-
-	[HarmonyPrefix]
-	[HarmonyPatch(typeof(MachineDesignerMain), nameof(MachineDesignerMain.Paint_StartMaterialEdit))]
-	public static void MachineDesignerMain_StartMaterialEdit(MachineDesignerMain __instance, int num, ref bool __runOriginal)
-	{
-		currentEditMaterialIndex = num - 7;
-		if (num >= 7 && num <= 10)
-		{
-			__runOriginal = false;
-			List<MaterialData> materialDatas = __instance.CurrentPaletteIsMain ? customMachineData.mainMatData : customMachineData.subMatData;
-			MaterialData matData = materialDatas[num - 7];
-			__instance._UI.Paint_RefreshMaterialSettingUI(matData);
-			__instance.CurrentEditMaterial = matData;
-		}
-	}
-
-	[HarmonyPrefix]
-	[HarmonyPatch(typeof(MachineDesignerMain), nameof(MachineDesignerMain.Paint_Copy))]
-	private static void MachineDesignerMain_PaintCopy(MachineDesignerMain __instance)
-	{
-		copiedMatData = __instance.CurrentPaletteIsMain ? customMachineData.mainMatData : customMachineData.subMatData;
-	}
-
-	[HarmonyPrefix]
-	[HarmonyPatch(typeof(MachineDesignerMain), nameof(MachineDesignerMain.Paint_Paste))]
-	private static void MachineDesignerMain_PaintPaste(MachineDesignerMain __instance)
-	{
-		if (copiedMatData == null) return;
-		if (__instance.CurrentPaletteIsMain)
-			customMachineData.mainMatData = copiedMatData;
-		else
-			customMachineData.subMatData = copiedMatData;
-	}
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.RefreshMats))]
 	private static void BuildMachine_RefreshMats(BuildMachine __instance, bool IsMain, ref bool __runOriginal)
 	{
-		List<MaterialData> materialDatas = IsMain ? customMachineData.mainMatData : customMachineData.subMatData;
+		List<MaterialData> materialDatas = IsMain ? customMachineDatas[0].mainMatData : customMachineDatas[0].subMatData;
 		Material[] materials = IsMain ? mainMaterials : subMaterials;
 		for (int i = 0; i < 4; i++)
 		{
@@ -221,16 +175,16 @@ public class ModMachineBuildManager
 
 	[HarmonyPrefix]
 	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Paint_RefreshMaterialData))]
-	private static void MachineDesignerUI_Paint_RefreshMaterialData2(MachineDesignerUI __instance, MaterialData md)
+	private static void MachineDesignerUI_Paint_RefreshMaterialData_Pre(MaterialData md)
 	{
 		if (md == null) Plugin.Log.LogWarning("This is a vanilla bug, do not report.");
 	}
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Paint_RefreshMaterialData))]
-	private static void MachineDesignerUI_Paint_RefreshMaterialData(MachineDesignerUI __instance, MaterialData md)
+	private static void MachineDesignerUI_Paint_RefreshMaterialData_Post(MachineDesignerUI __instance, MaterialData md)
 	{
 		if (currentEditMaterialIndex < 0) return;
-		List<MaterialData> materialDatas = __instance.MDM.CurrentPaletteIsMain ? customMachineData.mainMatData : customMachineData.subMatData;
+		List<MaterialData> materialDatas = __instance.MDM.CurrentPaletteIsMain ? customMachineDatas[0].mainMatData : customMachineDatas[0].subMatData;
 
 		CopyMatData(md, materialDatas[currentEditMaterialIndex]);
 	}
@@ -250,8 +204,9 @@ public class ModMachineBuildManager
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.SetPalette))]
-	private static void SetPalette(Renderer Ren, bool IsSub, ref bool __runOriginal)
+	private static void SetPalette(Renderer Ren, bool IsSub)
 	{
+		if (Ren == null) return;
 		if (Ren.GetActualType() == typeof(VFXRenderer)) return;
 		ReassignMaterials(Ren, IsSub);
 	}
@@ -260,11 +215,11 @@ public class ModMachineBuildManager
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.Preview_InitMaterial))]
 	private static void Preview_InitMaterial(BuildMachine __instance, Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<ColorPalette> cp)
 	{
-		List<MaterialData> materialDatas = customMachineData.mainMatData;
+		List<MaterialData> materialDatas = customMachineDatas[0].mainMatData;
 		Material[] materials = mainMaterials;
 		for (int i = 0; i < 4; i++)
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
-		materialDatas = customMachineData.subMatData;
+		materialDatas = customMachineDatas[0].subMatData;
 		materials = subMaterials;
 		for (int i = 0; i < 4; i++)
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
@@ -273,7 +228,7 @@ public class ModMachineBuildManager
 	private static Dictionary<int, Il2CppSystem.Collections.Generic.List<Material>> recoveredRendererMaterials = [];
 	[HarmonyPrefix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.Preview_SetMaterial))] // WARN: IsSecret is not accounted for.
-	private static void Preview_SetMaterial_Pre(Transform root, ref bool __runOriginal)
+	private static void Preview_SetMaterial_Pre(Transform root)
 	{
 		recoveredRendererMaterials.Clear();
 
