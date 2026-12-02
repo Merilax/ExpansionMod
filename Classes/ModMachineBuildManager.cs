@@ -1,42 +1,53 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HarmonyLib;
-using TMPro;
 using UnityEngine;
 using UnityEngine.VFX;
 using UniverseLib;
-using UniverseLib.Utility;
 
 namespace ArchExpansionMod;
 
 public class ModMachineBuildManager
 {
-	// public struct Palette()
-	// {
-	// 	public Color glass = new(.92f, .92f, .92f), extra1 = new(.92f, .92f, .92f), extra2 = new(.92f, .92f, .92f), extra3 = new(.92f, .92f, .92f);
-	// }
-	public struct UsedBundles()
-	{
-		public Dictionary<string, int> moduleCounts = [];
-	}
-	public struct CustomMachineData()
+	public struct CustomMachineData
 	{
 		public int version = 1;
 		public bool usesBundles = false;
+		[JsonIgnore] public Material[] mainMaterials = [null, null, null, null];
+		[JsonIgnore] public Material[] subMaterials = [null, null, null, null];
 		public List<MaterialData> mainMatData = [new(), new(), new(), new()];
 		public List<MaterialData> subMatData = [new(), new(), new(), new()];
+
+		public CustomMachineData()
+		{
+			string[] matNames = ["M_Glass", "M_Extra1", "M_Extra2", "M_Extra3", "S_Glass", "S_Extra1", "S_Extra2", "S_Extra3"];
+			for (int i = 0; i < 4; i++)
+			{
+				mainMaterials[i] = new(Plugin.assets.LoadAsset<Material>(matNames[i]));
+				subMaterials[i] = new(Plugin.assets.LoadAsset<Material>(matNames[i + 4]));
+				if (i == 0) continue;
+				mainMaterials[i].shader = mechShader;
+				mainMaterials[i].SetFloat("_MetallicPow", 0f);
+				subMaterials[i].shader = mechShader;
+				subMaterials[i].SetFloat("_MetallicPow", 0f);
+			}
+		}
+	}
+	public struct CustomMachineDataNetwork()
+	{
+		public List<string> m = ["", "", "", ""];
+		public List<string> s = ["", "", "", ""];
 	}
 
 	public static Shader mechShader;
-	public static Material[] mainMaterials = [null, null, null, null];
-	public static Material[] subMaterials = [null, null, null, null];
-
+	// public static Material[] mainMaterials = [null, null, null, null];
+	// public static Material[] subMaterials = [null, null, null, null];
 	public static List<MaterialData> copiedMatData = null;
-	public static List<CustomMachineData> customMachineDatas = [new(),new(),new(),new(),new(),new()];
+	public static CustomMachineData myCustomData = new();
+	public static Dictionary<int, CustomMachineData> customMachineDatas = new() { { 0, new() }, { 1, new() }, { 2, new() }, { 3, new() }, { 4, new() }, { 5, new() } };
 	public static int currentEditMaterialIndex = -1;
 
 	private static bool setShaderOnce = true;
@@ -46,42 +57,98 @@ public class ModMachineBuildManager
 
 		mechShader = shader;
 
-		mainMaterials[0] = new(Plugin.assets.LoadAsset<Material>("M_Glass"));
-		mainMaterials[1] = new(Plugin.assets.LoadAsset<Material>("M_Extra1"));
-		mainMaterials[2] = new(Plugin.assets.LoadAsset<Material>("M_Extra2"));
-		mainMaterials[3] = new(Plugin.assets.LoadAsset<Material>("M_Extra3"));
-
-		mainMaterials[1].shader = mechShader;
-		mainMaterials[1].SetFloat("_MetallicPow", 0f);
-		mainMaterials[2].shader = mechShader;
-		mainMaterials[2].SetFloat("_MetallicPow", 0f);
-		mainMaterials[3].shader = mechShader;
-		mainMaterials[3].SetFloat("_MetallicPow", 0f);
-
-		subMaterials[0] = new(Plugin.assets.LoadAsset<Material>("S_Glass"));
-		subMaterials[1] = new(Plugin.assets.LoadAsset<Material>("S_Extra1"));
-		subMaterials[2] = new(Plugin.assets.LoadAsset<Material>("S_Extra2"));
-		subMaterials[3] = new(Plugin.assets.LoadAsset<Material>("S_Extra3"));
-
-		subMaterials[1].shader = mechShader;
-		subMaterials[1].SetFloat("_MetallicPow", 0f);
-		subMaterials[2].shader = mechShader;
-		subMaterials[2].SetFloat("_MetallicPow", 0f);
-		subMaterials[3].shader = mechShader;
-		subMaterials[3].SetFloat("_MetallicPow", 0f);
-
 		setShaderOnce = false;
 	}
 
-	private static void UpdateCustomMachineData(CustomMachineData data, BuildMachine build = null)
+	private static CustomMachineData ConstructDataFromNetwork(CustomMachineDataNetwork netData)
 	{
-		if (data.version < 1) data.version = 1; // Test upgrader
-		customMachineDatas[0] = data;
+		var data = new CustomMachineData();
+
+		for (int i = 0; i < netData.m.Count; i++)
+		{
+			var mat = netData.m[i].Split("|");
+
+			MaterialData matData = new()
+			{
+				_color = ArchExpansionMod.Utils.ParseString2Color(mat[0]),
+				_mat = float.Parse(mat[1]),
+				_metallic = float.Parse(mat[2]),
+				_pearl = float.Parse(mat[3])
+			};
+
+			data.mainMatData[i] = matData;
+		}
+		for (int i = 0; i < netData.s.Count; i++)
+		{
+			var mat = netData.s[i].Split("|");
+
+			MaterialData matData = new()
+			{
+				_color = ArchExpansionMod.Utils.ParseString2Color(mat[0]),
+				_mat = float.Parse(mat[1]),
+				_metallic = float.Parse(mat[2]),
+				_pearl = float.Parse(mat[3])
+			};
+
+			data.subMatData[i] = matData;
+		}
+
+		return data;
+	}
+	private static CustomMachineDataNetwork ConstructNetworkData(CustomMachineData data)
+	{
+		var netData = new CustomMachineDataNetwork();
+
+		for (int i = 0; i < data.mainMatData.Count; i++)
+		{
+			MaterialData mat = data.mainMatData[i];
+			string color = Utils.ParseColor2String(mat._color);
+			netData.m[i] = $"{color}|{mat._mat}|{mat._metallic}|{mat._pearl}";
+		}
+		for (int i = 0; i < data.subMatData.Count; i++)
+		{
+			MaterialData mat = data.subMatData[i];
+			string color = Utils.ParseColor2String(mat._color);
+			netData.s[i] = $"{color}|{mat._mat}|{mat._metallic}|{mat._pearl}";
+		}
+
+		return netData;
 	}
 
-	private static void ReassignMaterials(Renderer Ren, bool IsSub, Il2CppSystem.Collections.Generic.List<Material> premadeArray = null)
+	public static void SetCustomData(int playerId, string data)
 	{
-		Material[] customMats = IsSub ? subMaterials : mainMaterials;
+		Plugin.LogInfo("Updating CustomData for player ID: " + playerId);
+		try
+		{
+			CustomMachineDataNetwork customData = JsonSerializer.Deserialize<CustomMachineDataNetwork>(data, Plugin.jsonIndentedOptions);
+			UpdateCustomMachineData(customData, playerId);
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.LogError("Failed to parse CustomMachineData from an online peer:");
+			Plugin.LogError(ex);
+		}
+	}
+
+	private static void UpdateCustomMachineData(CustomMachineData data, int playerId = -1)
+	{
+		if (playerId == -1) playerId = OnlineHelper.myPlayerID;
+		if (data.version < 1) data.version = 1; // Test upgrader
+		customMachineDatas[playerId] = data;
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = data;
+	}
+	private static void UpdateCustomMachineData(CustomMachineDataNetwork netData, int playerId = -1)
+	{
+		if (playerId == -1) playerId = OnlineHelper.myPlayerID;
+		CustomMachineData data = ConstructDataFromNetwork(netData);
+		customMachineDatas[playerId] = data;
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = data;
+	}
+
+	private static void ReassignMaterials(Renderer Ren, bool IsSub, int playerId, Il2CppSystem.Collections.Generic.List<Material> premadeArray = null)
+	{
+		var myCustomData = customMachineDatas[playerId];
+		Material[] customMats = IsSub ? myCustomData.subMaterials : myCustomData.mainMaterials;
 		Il2CppSystem.Collections.Generic.List<Material> newMats = new(Ren.sharedMaterials.Count);
 
 		for (int i = 0; i < Ren.sharedMaterials.Count; i++)
@@ -139,8 +206,8 @@ public class ModMachineBuildManager
 		if (File.Exists(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json")))
 		{
 			string stream = File.ReadAllText(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json"));
-			CustomMachineData data = JsonSerializer.Deserialize<CustomMachineData>(stream, Plugin.jsonSerializerOptions);
-			UpdateCustomMachineData(data, build);
+			CustomMachineData data = JsonSerializer.Deserialize<CustomMachineData>(stream, Plugin.jsonInlineOptions);
+			UpdateCustomMachineData(data, OnlineHelper.myPlayerID);
 		}
 		else
 		{
@@ -153,24 +220,41 @@ public class ModMachineBuildManager
 	public static void OnSaveMachine(string FileName)
 	{
 		string slotNum = FileName[11..14];
-		string json = JsonSerializer.Serialize(customMachineDatas[0], Plugin.jsonSerializerOptions);
+		string json = JsonSerializer.Serialize(customMachineDatas[OnlineHelper.myPlayerID], Plugin.jsonIndentedOptions);
 
 		Directory.CreateDirectory(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}"));
 
 		File.WriteAllText(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json"), json);
 	}
 
+	[HarmonyPostfix]
+	[HarmonyPatch(typeof(NetworkBridge), nameof(NetworkBridge.SendBuildData))]
+	private static void NetworkBridge_SendBuildData(int id, int receiverId)
+	{
+		if (receiverId == -1)
+		{
+			var data = ConstructNetworkData(myCustomData);
+			string json = JsonSerializer.Serialize(data, Plugin.jsonInlineOptions);
+			OnlineHelper.RPC_SendString("SetCustomData", $"{id}::{json}");
+		}
+	}
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.RefreshMats))]
-	private static void BuildMachine_RefreshMats(BuildMachine __instance, bool IsMain, ref bool __runOriginal)
+	private static void BuildMachine_RefreshMats(BuildMachine __instance, bool IsMain)
 	{
-		List<MaterialData> materialDatas = IsMain ? customMachineDatas[0].mainMatData : customMachineDatas[0].subMatData;
-		Material[] materials = IsMain ? mainMaterials : subMaterials;
+		int playerId;
+		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
+		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+
+		List<MaterialData> materialDatas = IsMain ? customMachineDatas[playerId].mainMatData : customMachineDatas[playerId].subMatData;
+		Material[] materials = IsMain ? customMachineDatas[playerId].mainMaterials : customMachineDatas[playerId].subMaterials;
 		for (int i = 0; i < 4; i++)
 		{
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
 		}
+
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineDatas[playerId];
 	}
 
 	[HarmonyPrefix]
@@ -184,9 +268,12 @@ public class ModMachineBuildManager
 	private static void MachineDesignerUI_Paint_RefreshMaterialData_Post(MachineDesignerUI __instance, MaterialData md)
 	{
 		if (currentEditMaterialIndex < 0) return;
-		List<MaterialData> materialDatas = __instance.MDM.CurrentPaletteIsMain ? customMachineDatas[0].mainMatData : customMachineDatas[0].subMatData;
+		int playerId = OnlineHelper.myPlayerID;
+		List<MaterialData> materialDatas = __instance.MDM.CurrentPaletteIsMain ? customMachineDatas[playerId].mainMatData : customMachineDatas[playerId].subMatData;
 
 		CopyMatData(md, materialDatas[currentEditMaterialIndex]);
+
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineDatas[playerId];
 	}
 
 	[HarmonyPrefix]
@@ -204,33 +291,48 @@ public class ModMachineBuildManager
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.SetPalette))]
-	private static void SetPalette(Renderer Ren, bool IsSub)
+	private static void SetPalette(BuildMachine __instance, Renderer Ren, bool IsSub)
 	{
 		if (Ren == null) return;
-		if (Ren.GetActualType() == typeof(VFXRenderer)) return;
-		ReassignMaterials(Ren, IsSub);
+		if (Ren.TryGetComponent<VisualEffect>(out var vfx)) return;
+
+		int playerId;
+		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
+		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+
+		ReassignMaterials(Ren, IsSub, playerId);
 	}
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.Preview_InitMaterial))]
-	private static void Preview_InitMaterial(BuildMachine __instance, Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<ColorPalette> cp)
+	private static void Preview_InitMaterial(BuildMachine __instance)
 	{
-		List<MaterialData> materialDatas = customMachineDatas[0].mainMatData;
-		Material[] materials = mainMaterials;
+		int playerId;
+		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
+		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+
+		List<MaterialData> materialDatas = customMachineDatas[playerId].mainMatData;
+		Material[] materials = customMachineDatas[playerId].mainMaterials;
 		for (int i = 0; i < 4; i++)
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
-		materialDatas = customMachineDatas[0].subMatData;
-		materials = subMaterials;
+		materialDatas = customMachineDatas[playerId].subMatData;
+		materials = customMachineDatas[playerId].subMaterials;
 		for (int i = 0; i < 4; i++)
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
+
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineDatas[playerId];
 	}
 
 	private static Dictionary<int, Il2CppSystem.Collections.Generic.List<Material>> recoveredRendererMaterials = [];
 	[HarmonyPrefix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.Preview_SetMaterial))] // WARN: IsSecret is not accounted for.
-	private static void Preview_SetMaterial_Pre(Transform root)
+	private static void Preview_SetMaterial_Pre(BuildMachine __instance, Transform root)
 	{
 		recoveredRendererMaterials.Clear();
+		
+		int playerId;
+		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
+		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
 
 		var renders = root.GetComponentsInChildren<Renderer>();
 		foreach (var render in renders)
@@ -238,7 +340,7 @@ public class ModMachineBuildManager
 			if (render.GetActualType() == typeof(VFXRenderer)) continue;
 
 			bool IsSub = MyUtility.GetModuleDataInParent(render.transform)._SubPalette;
-			Material[] customMats = IsSub ? subMaterials : mainMaterials;
+			Material[] customMats = IsSub ? customMachineDatas[playerId].subMaterials : customMachineDatas[playerId].mainMaterials;
 
 			Il2CppSystem.Collections.Generic.List<Material> mats = new(render.materials.Length);
 			foreach (var mat in render.materials)
@@ -255,15 +357,19 @@ public class ModMachineBuildManager
 	}
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.Preview_SetMaterial))]
-	private static void Preview_SetMaterial(Transform root)
+	private static void Preview_SetMaterial(BuildMachine __instance, Transform root)
 	{
+		int playerId;
+		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
+		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+
 		var renders = root.GetComponentsInChildren<Renderer>();
 		foreach (var render in renders)
 		{
 			if (render.GetActualType() == typeof(VFXRenderer)) continue;
 			bool IsSub = MyUtility.GetModuleDataInParent(render.transform)._SubPalette;
 			recoveredRendererMaterials.TryGetValue(render.GetInstanceID(), out var premadeArray);
-			ReassignMaterials(render, IsSub, premadeArray);
+			ReassignMaterials(render, IsSub, playerId, premadeArray);
 		}
 		recoveredRendererMaterials.Clear();
 	}
@@ -277,7 +383,7 @@ public class ColorConverter : JsonConverter<Color>
 		string[] arr = val.Split(':');
 		try
 		{
-			return new Color(float.Parse(arr[0]), float.Parse(arr[1]), float.Parse(arr[2]), float.Parse(arr[3]));
+			return new Color(float.Parse(arr[0]), float.Parse(arr[1]), float.Parse(arr[2]));
 		}
 		catch (Exception)
 		{
@@ -287,7 +393,7 @@ public class ColorConverter : JsonConverter<Color>
 
 	public override void Write(Utf8JsonWriter writer, Color value, JsonSerializerOptions options)
 	{
-		string val = $"{value.r}:{value.g}:{value.b}:{value.a}";
+		string val = $"{Math.Round(value.r, 4)}:{Math.Round(value.g, 4)}:{Math.Round(value.b, 4)}";
 		writer.WriteStringValue(val);
 	}
 }
@@ -303,7 +409,7 @@ public class MaterialDataConverter : JsonConverter<MaterialData>
 	}
 	public override MaterialData Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
 	{
-		MaterialDataCopy wrapper = JsonSerializer.Deserialize<MaterialDataCopy>(reader.GetString(), Plugin.jsonSerializerOptions);
+		MaterialDataCopy wrapper = JsonSerializer.Deserialize<MaterialDataCopy>(reader.GetString(), Plugin.jsonIndentedOptions);
 		try
 		{
 			return new MaterialData()
@@ -333,7 +439,7 @@ public class MaterialDataConverter : JsonConverter<MaterialData>
 			_dirt = value._dirt,
 			_rust = value._rust,
 		};
-		string json = JsonSerializer.Serialize(wrapper, Plugin.jsonSerializerOptions);
+		string json = JsonSerializer.Serialize(wrapper, Plugin.jsonIndentedOptions);
 		writer.WriteStringValue(json);
 	}
 }

@@ -8,6 +8,7 @@ using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Localization.Settings;
+using UnityEngine.VFX;
 
 namespace ArchExpansionMod;
 
@@ -18,11 +19,11 @@ namespace ArchExpansionMod;
 public class Plugin : BasePlugin
 {
 	internal static new ManualLogSource Log;
-
 	public static ConfigEntry<bool> logVerbose;
 	public static string BUNDLE_ROOT;
 	public static string CUSTOM_MACHINE_PATH;
-	public static JsonSerializerOptions jsonSerializerOptions;
+	public static JsonSerializerOptions jsonIndentedOptions;
+	public static JsonSerializerOptions jsonInlineOptions;
 	public static UniverseLib.AssetBundle assets;
 	public override void Load()
 	{
@@ -49,10 +50,14 @@ public class Plugin : BasePlugin
 		harmony.PatchAll(typeof(MainMenuPatch));
 		harmony.PatchAll(typeof(ModMachineBuildManager));
 		harmony.PatchAll(typeof(MachineDesignerUIPatch));
+		harmony.PatchAll(typeof(OnlineHelper));
 
-		jsonSerializerOptions = new JsonSerializerOptions() { WriteIndented = true, IncludeFields = true };
-		jsonSerializerOptions.Converters.Add(new ColorConverter());
-		jsonSerializerOptions.Converters.Add(new MaterialDataConverter());
+		jsonIndentedOptions = new JsonSerializerOptions() { WriteIndented = true, IncludeFields = true };
+		jsonIndentedOptions.Converters.Add(new ColorConverter());
+		jsonIndentedOptions.Converters.Add(new MaterialDataConverter());
+		jsonInlineOptions = new JsonSerializerOptions() { WriteIndented = false, IncludeFields = true };
+		jsonInlineOptions.Converters.Add(new ColorConverter());
+		jsonInlineOptions.Converters.Add(new MaterialDataConverter());
 
 		IL2CPPChainloader.AddUnityComponent<ModModuleLoader>();
 
@@ -63,6 +68,8 @@ public class Plugin : BasePlugin
 		ModRegistry.Register(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION, RequirementScope.Everyone, VersionStrictness.Exact, () => ModBundleParser.loadedModRecords);
 	}
 	public static void LogInfo(object data) => Log.LogInfo(data);
+	public static void LogWarning(object data) => Log.LogWarning(data);
+	public static void LogError(object data) => Log.LogError(data);
 	public static void LogDebug(object data) { if (logVerbose.Value == true) Log.LogInfo(data); }
 }
 
