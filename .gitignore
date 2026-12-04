@@ -5,6 +5,7 @@ obj
 *.zip
 *.lscache
 .vs
+.vscode
 Test/
 *.csOFF
 *.code-workspace

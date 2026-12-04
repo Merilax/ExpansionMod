@@ -10,7 +10,7 @@ using UniverseLib;
 
 namespace ArchExpansionMod;
 
-public class ModMachineBuildManager
+public class ModMachineBuild
 {
 	public struct CustomMachineData
 	{
@@ -43,8 +43,6 @@ public class ModMachineBuildManager
 	}
 
 	public static Shader mechShader;
-	// public static Material[] mainMaterials = [null, null, null, null];
-	// public static Material[] subMaterials = [null, null, null, null];
 	public static List<MaterialData> copiedMatData = null;
 	public static CustomMachineData myCustomData = new();
 	public static Dictionary<int, CustomMachineData> customMachineDatas = new() { { 0, new() }, { 1, new() }, { 2, new() }, { 3, new() }, { 4, new() }, { 5, new() } };
@@ -60,7 +58,7 @@ public class ModMachineBuildManager
 		setShaderOnce = false;
 	}
 
-	private static CustomMachineData ConstructDataFromNetwork(CustomMachineDataNetwork netData)
+	public static CustomMachineData ConstructDataFromNetwork(CustomMachineDataNetwork netData)
 	{
 		var data = new CustomMachineData();
 
@@ -95,7 +93,7 @@ public class ModMachineBuildManager
 
 		return data;
 	}
-	private static CustomMachineDataNetwork ConstructNetworkData(CustomMachineData data)
+	public static CustomMachineDataNetwork ConstructNetworkData(CustomMachineData data)
 	{
 		var netData = new CustomMachineDataNetwork();
 
@@ -172,7 +170,7 @@ public class ModMachineBuildManager
 		Ren.SetSharedMaterials(newMats);
 	}
 
-	private static void CopyMatData(MaterialData source, MaterialData target)
+	public static void CopyMatData(MaterialData source, MaterialData target)
 	{
 		target._color = source._color;
 		target._metallic = source._metallic;
@@ -228,24 +226,12 @@ public class ModMachineBuildManager
 	}
 
 	[HarmonyPostfix]
-	[HarmonyPatch(typeof(NetworkBridge), nameof(NetworkBridge.SendBuildData))]
-	private static void NetworkBridge_SendBuildData(int id, int receiverId)
-	{
-		if (receiverId == -1)
-		{
-			var data = ConstructNetworkData(myCustomData);
-			string json = JsonSerializer.Serialize(data, Plugin.jsonInlineOptions);
-			OnlineHelper.RPC_SendString("SetCustomData", $"{id}::{json}");
-		}
-	}
-
-	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.RefreshMats))]
 	private static void BuildMachine_RefreshMats(BuildMachine __instance, bool IsMain)
 	{
-		int playerId;
-		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
-		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+		int playerId = OnlineHelper.myPlayerID;
+		if (NetworkManager.ins != null && NetworkManager.ins.curGameMode != NetworkManager.NetworkGameMode.offline)
+			playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
 
 		List<MaterialData> materialDatas = IsMain ? customMachineDatas[playerId].mainMatData : customMachineDatas[playerId].subMatData;
 		Material[] materials = IsMain ? customMachineDatas[playerId].mainMaterials : customMachineDatas[playerId].subMaterials;
@@ -253,25 +239,6 @@ public class ModMachineBuildManager
 		{
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
 		}
-
-		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineDatas[playerId];
-	}
-
-	[HarmonyPrefix]
-	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Paint_RefreshMaterialData))]
-	private static void MachineDesignerUI_Paint_RefreshMaterialData_Pre(MaterialData md)
-	{
-		if (md == null) Plugin.Log.LogWarning("This is a vanilla bug, do not report.");
-	}
-	[HarmonyPostfix]
-	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Paint_RefreshMaterialData))]
-	private static void MachineDesignerUI_Paint_RefreshMaterialData_Post(MachineDesignerUI __instance, MaterialData md)
-	{
-		if (currentEditMaterialIndex < 0) return;
-		int playerId = OnlineHelper.myPlayerID;
-		List<MaterialData> materialDatas = __instance.MDM.CurrentPaletteIsMain ? customMachineDatas[playerId].mainMatData : customMachineDatas[playerId].subMatData;
-
-		CopyMatData(md, materialDatas[currentEditMaterialIndex]);
 
 		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineDatas[playerId];
 	}
@@ -291,25 +258,25 @@ public class ModMachineBuildManager
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.SetPalette))]
-	private static void SetPalette(BuildMachine __instance, Renderer Ren, bool IsSub)
+	private static void BuildMachine_SetPalette(BuildMachine __instance, Renderer Ren, bool IsSub)
 	{
 		if (Ren == null) return;
 		if (Ren.TryGetComponent<VisualEffect>(out var vfx)) return;
 
-		int playerId;
-		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
-		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+		int playerId = OnlineHelper.myPlayerID;
+		if (NetworkManager.ins != null && NetworkManager.ins.curGameMode != NetworkManager.NetworkGameMode.offline)
+			playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
 
 		ReassignMaterials(Ren, IsSub, playerId);
 	}
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.Preview_InitMaterial))]
-	private static void Preview_InitMaterial(BuildMachine __instance)
+	private static void BuildMachine_Preview_InitMaterial(BuildMachine __instance)
 	{
-		int playerId;
-		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
-		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+		int playerId = OnlineHelper.myPlayerID;
+		if (NetworkManager.ins != null && NetworkManager.ins.curGameMode != NetworkManager.NetworkGameMode.offline)
+			playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
 
 		List<MaterialData> materialDatas = customMachineDatas[playerId].mainMatData;
 		Material[] materials = customMachineDatas[playerId].mainMaterials;
@@ -326,13 +293,13 @@ public class ModMachineBuildManager
 	private static Dictionary<int, Il2CppSystem.Collections.Generic.List<Material>> recoveredRendererMaterials = [];
 	[HarmonyPrefix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.Preview_SetMaterial))] // WARN: IsSecret is not accounted for.
-	private static void Preview_SetMaterial_Pre(BuildMachine __instance, Transform root)
+	private static void BuildMachine_Preview_SetMaterial_Pre(BuildMachine __instance, Transform root)
 	{
 		recoveredRendererMaterials.Clear();
-		
-		int playerId;
-		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
-		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+
+		int playerId = OnlineHelper.myPlayerID;
+		if (NetworkManager.ins != null && NetworkManager.ins.curGameMode != NetworkManager.NetworkGameMode.offline)
+			playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
 
 		var renders = root.GetComponentsInChildren<Renderer>();
 		foreach (var render in renders)
@@ -357,11 +324,11 @@ public class ModMachineBuildManager
 	}
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.Preview_SetMaterial))]
-	private static void Preview_SetMaterial(BuildMachine __instance, Transform root)
+	private static void BuildMachine_Preview_SetMaterial(BuildMachine __instance, Transform root)
 	{
-		int playerId;
-		if (NetworkManager.ins.curGameMode == NetworkManager.NetworkGameMode.offline) playerId = OnlineHelper.myPlayerID;
-		else playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
+		int playerId = OnlineHelper.myPlayerID;
+		if (NetworkManager.ins != null && NetworkManager.ins.curGameMode != NetworkManager.NetworkGameMode.offline)
+			playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
 
 		var renders = root.GetComponentsInChildren<Renderer>();
 		foreach (var render in renders)
@@ -372,74 +339,5 @@ public class ModMachineBuildManager
 			ReassignMaterials(render, IsSub, playerId, premadeArray);
 		}
 		recoveredRendererMaterials.Clear();
-	}
-}
-
-public class ColorConverter : JsonConverter<Color>
-{
-	public override Color Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-	{
-		string val = reader.GetString();
-		string[] arr = val.Split(':');
-		try
-		{
-			return new Color(float.Parse(arr[0]), float.Parse(arr[1]), float.Parse(arr[2]));
-		}
-		catch (Exception)
-		{
-			return Color.black;
-		}
-	}
-
-	public override void Write(Utf8JsonWriter writer, Color value, JsonSerializerOptions options)
-	{
-		string val = $"{Math.Round(value.r, 4)}:{Math.Round(value.g, 4)}:{Math.Round(value.b, 4)}";
-		writer.WriteStringValue(val);
-	}
-}
-
-public class MaterialDataConverter : JsonConverter<MaterialData>
-{
-	private struct MaterialDataCopy
-	{
-		public Color _color;
-		public float _mat, _metallic, _pearl;
-		public float[] _dirt, _rust;
-
-	}
-	public override MaterialData Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-	{
-		MaterialDataCopy wrapper = JsonSerializer.Deserialize<MaterialDataCopy>(reader.GetString(), Plugin.jsonIndentedOptions);
-		try
-		{
-			return new MaterialData()
-			{
-				_color = wrapper._color,
-				_mat = wrapper._mat,
-				_metallic = wrapper._metallic,
-				_pearl = wrapper._pearl,
-				_dirt = wrapper._dirt,
-				_rust = wrapper._rust,
-			};
-		}
-		catch (Exception)
-		{
-			return new MaterialData();
-		}
-	}
-
-	public override void Write(Utf8JsonWriter writer, MaterialData value, JsonSerializerOptions options)
-	{
-		MaterialDataCopy wrapper = new()
-		{
-			_color = value._color,
-			_mat = value._mat,
-			_metallic = value._metallic,
-			_pearl = value._pearl,
-			_dirt = value._dirt,
-			_rust = value._rust,
-		};
-		string json = JsonSerializer.Serialize(wrapper, Plugin.jsonIndentedOptions);
-		writer.WriteStringValue(json);
 	}
 }

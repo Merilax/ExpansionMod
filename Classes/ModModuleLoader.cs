@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.VFX;
 
@@ -52,7 +50,7 @@ public class ModModuleLoader : MonoBehaviour
 				{
 					if (matName.StartsWith(replacedMaterials[j]))
 					{
-						mat = new(ModMachineBuildManager.customMachineDatas[0].mainMaterials[j]);
+						mat = new(ModMachineBuild.customMachineDatas[0].mainMaterials[j]);
 						mats.Add(mat);
 						break;
 					}
@@ -62,7 +60,7 @@ public class ModModuleLoader : MonoBehaviour
 				{
 					if (matName.StartsWith(replacedShaders[j]))
 					{
-						mat.shader = ModMachineBuildManager.mechShader;
+						mat.shader = ModMachineBuild.mechShader;
 						mat.SetFloat("_MetallicPow", 0f);
 						mats.Add(mat);
 						break;

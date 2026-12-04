@@ -8,7 +8,6 @@ using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Localization.Settings;
-using UnityEngine.VFX;
 
 namespace ArchExpansionMod;
 
@@ -47,9 +46,10 @@ public class Plugin : BasePlugin
 		logVerbose = Config.Bind("Debug", "logVerbose", false, "Log additional events for debugging purposes.");
 
 		var harmony = Harmony.CreateAndPatchAll(typeof(Main));
-		harmony.PatchAll(typeof(MainMenuPatch));
-		harmony.PatchAll(typeof(ModMachineBuildManager));
-		harmony.PatchAll(typeof(MachineDesignerUIPatch));
+		harmony.PatchAll(typeof(MainMenu));
+		harmony.PatchAll(typeof(ModMachineBuild));
+		harmony.PatchAll(typeof(ModMachineDesigner));
+		harmony.PatchAll(typeof(ModMachineDesignerUI));
 		harmony.PatchAll(typeof(OnlineHelper));
 
 		jsonIndentedOptions = new JsonSerializerOptions() { WriteIndented = true, IncludeFields = true };
@@ -75,9 +75,6 @@ public class Plugin : BasePlugin
 
 public class Main
 {
-	public static bool init = false;
-
-	// INIT
 	[HarmonyPrefix]
 	[HarmonyPatch(typeof(Scene_GameInit), nameof(Scene_GameInit.Start))]
 	public static void GameInitStart_Pre()
@@ -98,21 +95,6 @@ public class Main
 	{
 		__runOriginal = false;
 		__result = new(true); // Dumb but works
-	}
-
-	[HarmonyPrefix]
-	[HarmonyPatch(typeof(MachineDesignerMain._ModuleLoader_d__86), nameof(MachineDesignerMain._ModuleLoader_d__86.MoveNext))]
-	public static void ModuleLoader(MachineDesignerMain._ModuleLoader_d__86 __instance, ref bool __runOriginal, ref bool __result)
-	{
-		Plugin.LogDebug("ModuleLoader: " + __instance.path);
-		if (ModBundleParser.IsValidPrefix(__instance.path))
-		{
-			if (__instance.__1__state == 1 && __instance._handle_5__2.IsValid() && __instance._handle_5__2.Status == UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Succeeded)
-			{
-				GameObject module = __instance._handle_5__2.Result;
-				ModModuleLoader.SetupModule(module, __instance.path);
-			}
-		}
 	}
 
 	[HarmonyPrefix]
@@ -150,18 +132,6 @@ public class Main
 		Plugin.LogDebug($"GetModuleInfo: {data._Name} / {IsSmall}");
 	}
 
-	[HarmonyPostfix]
-	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Start))]
-	public static void MachineDesignerUI_Start(MachineDesignerUI __instance)
-	{
-		try
-		{
-			__instance.Install_PageNumber.gameObject.active = true;
-			__instance.Install_NextAndPrev[0].gameObject.active = true;
-			__instance.Install_NextAndPrev[1].gameObject.active = true;
-		}
-		catch (System.Exception) { }
-	}
 
 	[HarmonyPrefix]
 	[HarmonyPatch(typeof(ModuleAnimator), nameof(ModuleAnimator.UpdateFloatingJoint))]
@@ -180,7 +150,7 @@ public class Main
 	}
 }
 
-public class MainMenuPatch
+public class MainMenu
 {
 	private static bool once = false;
 	[HarmonyPostfix]

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HarmonyLib;
 
 namespace ArchExpansionMod;
@@ -29,7 +30,7 @@ public class OnlineHelper
 
 			bool ok = int.TryParse(args[0], out int playerId);
 			if (ok)
-				ModMachineBuildManager.SetCustomData(playerId, args[1]);
+				ModMachineBuild.SetCustomData(playerId, args[1]);
 		}
 	}
 
@@ -42,7 +43,7 @@ public class OnlineHelper
 			if (!__instance.__4__this.myStatus.IsMyPlayer) return;
 			myPlayerID = __instance.__4__this.playerID - 1;
 			Plugin.LogInfo("Player ID assigned: " + myPlayerID);
-			ModMachineBuildManager.customMachineDatas[myPlayerID] = ModMachineBuildManager.myCustomData;
+			ModMachineBuild.customMachineDatas[myPlayerID] = ModMachineBuild.myCustomData;
 		}
 	}
 
@@ -55,6 +56,19 @@ public class OnlineHelper
 	private static void OnConnectionExit()
 	{
 		myPlayerID = 0;
-		ModMachineBuildManager.customMachineDatas[myPlayerID] = ModMachineBuildManager.myCustomData;
+		ModMachineBuild.customMachineDatas[myPlayerID] = ModMachineBuild.myCustomData;
 	}
+
+	[HarmonyPostfix]
+	[HarmonyPatch(typeof(NetworkBridge), nameof(NetworkBridge.SendBuildData))]
+	private static void NetworkBridge_SendBuildData(int id, int receiverId)
+	{
+		if (receiverId == -1)
+		{
+			var data = ModMachineBuild.ConstructNetworkData(ModMachineBuild.myCustomData);
+			string json = JsonSerializer.Serialize(data, Plugin.jsonInlineOptions);
+			OnlineHelper.RPC_SendString("SetCustomData", $"{id}::{json}");
+		}
+	}
+
 }

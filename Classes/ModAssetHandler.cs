@@ -160,7 +160,7 @@ public class ModAssetHandler
 		vfxAssets["Lightning"] = module.GetComponent<ModuleAnimator>().FJ_vfx.visualEffectAsset;
 
 		Material material = Addressables.LoadAssetAsync<Material>("Mat/Main").WaitForCompletion();
-		ModMachineBuildManager.SetMechShader(material.shader);
+		ModMachineBuild.SetMechShader(material.shader);
 
 		Plugin.LogInfo("Done.");
 	}

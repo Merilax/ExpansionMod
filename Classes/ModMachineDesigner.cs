@@ -7,12 +7,20 @@ using System.Collections.Generic;
 
 namespace ArchExpansionMod;
 
-public class MachineDesignerUIPatch
+public class ModMachineDesignerUI
 {
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Start))]
-	private static void MachineDesignerUI_Start(MachineDesignerUI __instance)
+	public static void MachineDesignerUI_Start(MachineDesignerUI __instance)
 	{
+		// Enable module list paging
+		
+		__instance.Install_PageNumber.gameObject.active = true;
+		__instance.Install_NextAndPrev[0].gameObject.active = true;
+		__instance.Install_NextAndPrev[1].gameObject.active = true;
+
+		// Create extra Paint buttons
+
 		GameObject sampleColorEdit = __instance.Paint_PaletteEditGp.transform.GetChild(6).gameObject;
 		Vector3 tempPos = __instance.Paint_PaletteEditGp.transform.GetChild(6).localPosition;
 
@@ -42,7 +50,7 @@ public class MachineDesignerUIPatch
 			else
 				ArchEmperorLib.Utils.SetUINavigation(btn, new() { up = buttons[i - 1], down = buttons[i + 1] });
 		}
-		
+
 		Navigation nav = __instance.Paint_PaletteEditGp.transform.GetChild(6).GetComponent<Button>().navigation;
 		nav.selectOnDown = buttons[0];
 		__instance.Paint_PaletteEditGp.transform.GetChild(6).GetComponent<Button>().navigation = nav;
@@ -73,15 +81,52 @@ public class MachineDesignerUIPatch
 	}
 
 	[HarmonyPrefix]
+	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Paint_RefreshMaterialData))]
+	private static void MachineDesignerUI_Paint_RefreshMaterialData_Pre(MaterialData md)
+	{
+		if (md == null) Plugin.Log.LogWarning("This is a vanilla bug, do not report.");
+	}
+	[HarmonyPostfix]
+	[HarmonyPatch(typeof(MachineDesignerUI), nameof(MachineDesignerUI.Paint_RefreshMaterialData))]
+	private static void MachineDesignerUI_Paint_RefreshMaterialData_Post(MachineDesignerUI __instance, MaterialData md)
+	{
+		if (ModMachineBuild.currentEditMaterialIndex < 0) return;
+		int playerId = OnlineHelper.myPlayerID;
+		List<MaterialData> materialDatas = __instance.MDM.CurrentPaletteIsMain ? ModMachineBuild.customMachineDatas[playerId].mainMatData : ModMachineBuild.customMachineDatas[playerId].subMatData;
+
+		ModMachineBuild.CopyMatData(md, materialDatas[ModMachineBuild.currentEditMaterialIndex]);
+
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) ModMachineBuild.myCustomData = ModMachineBuild.customMachineDatas[playerId];
+	}
+}
+
+public class ModMachineDesigner
+{
+	[HarmonyPrefix]
+	[HarmonyPatch(typeof(MachineDesignerMain._ModuleLoader_d__86), nameof(MachineDesignerMain._ModuleLoader_d__86.MoveNext))]
+	public static void ModuleLoader(MachineDesignerMain._ModuleLoader_d__86 __instance, ref bool __runOriginal, ref bool __result)
+	{
+		Plugin.LogDebug("ModuleLoader: " + __instance.path);
+		if (ModBundleParser.IsValidPrefix(__instance.path))
+		{
+			if (__instance.__1__state == 1 && __instance._handle_5__2.IsValid() && __instance._handle_5__2.Status == UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Succeeded)
+			{
+				GameObject module = __instance._handle_5__2.Result;
+				ModModuleLoader.SetupModule(module, __instance.path);
+			}
+		}
+	}
+
+	[HarmonyPrefix]
 	[HarmonyPatch(typeof(MachineDesignerMain), nameof(MachineDesignerMain.Paint_StartMaterialEdit))]
 	public static void MachineDesignerMain_StartMaterialEdit(MachineDesignerMain __instance, int num, ref bool __runOriginal)
 	{
 		int playerId = OnlineHelper.myPlayerID;
-		ModMachineBuildManager.currentEditMaterialIndex = num - 7;
+		ModMachineBuild.currentEditMaterialIndex = num - 7;
 		if (num >= 7 && num <= 10)
 		{
 			__runOriginal = false;
-			List<MaterialData> materialDatas = __instance.CurrentPaletteIsMain ? ModMachineBuildManager.customMachineDatas[playerId].mainMatData : ModMachineBuildManager.customMachineDatas[playerId].subMatData;
+			List<MaterialData> materialDatas = __instance.CurrentPaletteIsMain ? ModMachineBuild.customMachineDatas[playerId].mainMatData : ModMachineBuild.customMachineDatas[playerId].subMatData;
 			MaterialData matData = materialDatas[num - 7];
 			__instance._UI.Paint_RefreshMaterialSettingUI(matData);
 			__instance.CurrentEditMaterial = matData;
@@ -93,7 +138,7 @@ public class MachineDesignerUIPatch
 	private static void MachineDesignerMain_PaintCopy(MachineDesignerMain __instance)
 	{
 		int playerId = OnlineHelper.myPlayerID;
-		ModMachineBuildManager.copiedMatData = __instance.CurrentPaletteIsMain ? ModMachineBuildManager.customMachineDatas[playerId].mainMatData : ModMachineBuildManager.customMachineDatas[playerId].subMatData;
+		ModMachineBuild.copiedMatData = __instance.CurrentPaletteIsMain ? ModMachineBuild.customMachineDatas[playerId].mainMatData : ModMachineBuild.customMachineDatas[playerId].subMatData;
 	}
 
 	[HarmonyPrefix]
@@ -101,20 +146,21 @@ public class MachineDesignerUIPatch
 	private static void MachineDesignerMain_PaintPaste(MachineDesignerMain __instance)
 	{
 		int playerId = OnlineHelper.myPlayerID;
-		if (ModMachineBuildManager.copiedMatData == null) return;
+		if (ModMachineBuild.copiedMatData == null) return;
 		if (__instance.CurrentPaletteIsMain)
 		{
-			var data = ModMachineBuildManager.customMachineDatas[playerId];
-			data.mainMatData = ModMachineBuildManager.copiedMatData;
-			ModMachineBuildManager.customMachineDatas[playerId] = data;
+			var data = ModMachineBuild.customMachineDatas[playerId];
+			data.mainMatData = ModMachineBuild.copiedMatData;
+			ModMachineBuild.customMachineDatas[playerId] = data;
 		}
 		else
 		{
-			var data = ModMachineBuildManager.customMachineDatas[playerId];
-			data.subMatData = ModMachineBuildManager.copiedMatData;
-			ModMachineBuildManager.customMachineDatas[playerId] = data;
+			var data = ModMachineBuild.customMachineDatas[playerId];
+			data.subMatData = ModMachineBuild.copiedMatData;
+			ModMachineBuild.customMachineDatas[playerId] = data;
 		}
 
-		if (playerId == OnlineHelper.myPlayerID || playerId == -1) ModMachineBuildManager.myCustomData = ModMachineBuildManager.customMachineDatas[playerId];
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) ModMachineBuild.myCustomData = ModMachineBuild.customMachineDatas[playerId];
 	}
+
 }
