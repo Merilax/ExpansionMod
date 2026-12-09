@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HarmonyLib;
+using ArchEmperorLib;
 
 namespace ArchExpansionMod;
 
@@ -8,30 +9,17 @@ public class OnlineHelper
 	public static int myPlayerID = 0; // +1 in NetworkSync
 	public static void RPC_SendString(string command, string data)
 	{
-		Plugin.LogInfo($"Sending ArchEmperor RPC command: {command}");
-		Plugin.LogDebug(data);
-		NetworkManager.ins.networkBridge?.RPC_SendInformation(0, "@rchRPC", command, data);
+		RPCComms.RPC_SendString(MyPluginInfo.PLUGIN_GUID, command, data);
 	}
 
-	[HarmonyPrefix]
-	[HarmonyPatch(typeof(UI_InGame), nameof(UI_InGame.SetInfomationNetwork))]
-	private static void RPC_Receiver(string targetName, string subjectName, string helperName, ref bool __runOriginal)
+	public static void RPC_SetCustomData(string data)
 	{
-		if (!targetName.StartsWith("@rchRPC")) return;
-		__runOriginal = false;
+		var args = data.Split("::");
+		if (args.Length <= 0 || args.Length > 2) return;
 
-		Plugin.LogInfo($"Received ArchEmperor RPC command: {subjectName}");
-		Plugin.LogDebug(helperName);
-
-		if (subjectName == "SetCustomData")
-		{
-			var args = helperName.Split("::");
-			if (args.Length <= 0 || args.Length > 2) return;
-
-			bool ok = int.TryParse(args[0], out int playerId);
-			if (ok)
-				ModMachineBuild.SetCustomData(playerId, args[1]);
-		}
+		bool ok = int.TryParse(args[0], out int playerId);
+		if (ok)
+			ModMachineBuild.SetCustomData(playerId, args[1]);
 	}
 
 	[HarmonyPostfix]
@@ -67,7 +55,7 @@ public class OnlineHelper
 		{
 			var data = ModMachineBuild.ConstructNetworkData(ModMachineBuild.myCustomData);
 			string json = JsonSerializer.Serialize(data, Plugin.jsonInlineOptions);
-			OnlineHelper.RPC_SendString("SetCustomData", $"{id}::{json}");
+			RPC_SendString("SetCustomData", $"{id}::{json}");
 		}
 	}
 
