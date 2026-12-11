@@ -14,7 +14,7 @@ public class ModMachineDesignerUI
 	public static void MachineDesignerUI_Start(MachineDesignerUI __instance)
 	{
 		// Enable module list paging
-		
+
 		__instance.Install_PageNumber.gameObject.active = true;
 		__instance.Install_NextAndPrev[0].gameObject.active = true;
 		__instance.Install_NextAndPrev[1].gameObject.active = true;
@@ -78,6 +78,14 @@ public class ModMachineDesignerUI
 		}
 		else
 			__instance.Paint_MatSetting_Sectors[2].transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "PEARL";
+	}
+
+	[HarmonyPostfix]
+	[HarmonyPatch(typeof(ModuleDataDef), nameof(ModuleDataDef.GetDescription))]
+	public static void ModuleDataDef_GetDescription(ModuleDataDef __instance, ref string __result)
+	{
+		if (ModBundleParser.IsValidPrefix(__instance._DescriptionPrefix))
+			__result = $"[ From: ] {__instance._DescriptionPrefix[..^1]}\n\n" + __result;
 	}
 
 	[HarmonyPrefix]
@@ -162,5 +170,4 @@ public class ModMachineDesigner
 
 		if (playerId == OnlineHelper.myPlayerID || playerId == -1) ModMachineBuild.myCustomData = ModMachineBuild.customMachineDatas[playerId];
 	}
-
 }
