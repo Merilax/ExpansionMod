@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.VFX;
 
@@ -16,6 +17,8 @@ public class ModModuleLoader : MonoBehaviour
 		{"Connector", null},
 	};
 
+	public static Dictionary<string, bool> partIsFrame = [];
+
 	public void Awake()
 	{
 		instance = this;
@@ -26,13 +29,13 @@ public class ModModuleLoader : MonoBehaviour
 	{
 		ModuleData moduleData = module.GetComponent<ModuleData>();
 
-		if (key.StartsWith("Module/")) moduleData._FileName = key;
-		else moduleData._FileName = "Module/" + key;
+		if (key.StartsWith("Module/") || key.StartsWith("Frame/")) moduleData._FileName = key;
+		else moduleData._FileName = (partIsFrame[key] ? "Frame/" : "Module/") + key;
 		Plugin.LogDebug("Key: " + key);
 
 		BoxCollider moduleSelector = module.GetComponentInChildren<BoxCollider>();
-		if (!moduleSelector)
-			Plugin.Log.LogError($"Module {key} has no BoxCollider selector.");
+		if (!moduleSelector && moduleData._FileName.StartsWith("Module/"))
+			Plugin.Log.LogWarning($"Module {key} has no BoxCollider selector.");
 
 		string[] replacedShaders = ["M_Main", "M_Sub", "M_Mecha", "M_Accent", "M_Light", "M_Belly", "M_Tube", "M_Tentacle"];
 		string[] replacedMaterials = ["M_Glass", "M_Extra1", "M_Extra2", "M_Extra3"];
@@ -96,6 +99,7 @@ public class ModModuleLoader : MonoBehaviour
 		if (CT._ConnectType == ConnectTarget.ConnectType.Half) newMarker.transform.localScale = new(.68f, .68f, .68f);
 		DestroyImmediate(CT._Marker);
 		CT._Marker = newMarker;
+		CT._Marker.active = false;
 	}
 	public static void SetupThruster(GameObject module, ModuleData data)
 	{
@@ -164,11 +168,21 @@ public class ModModuleLoader : MonoBehaviour
 		catch (System.Exception) { }
 	}
 
-	public static BoxCollider GetBoxCollider(Transform xform)
+
+	[HarmonyPostfix]
+	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.ChangeFrame))]
+	private static void BuildMachine_ChangeFrame(BuildMachine __instance, bool IsUpper)
 	{
-		BoxCollider box = xform.GetComponent<BoxCollider>();
-		if (!box && xform.childCount > 0)
-			return GetBoxCollider(xform.GetChild(0));
-		return box; // null or BoxCollider
+		BuildFrame frame = IsUpper ? __instance.BuildFrame_T : __instance.BuildFrame_B;
+		frame._ModuleData._MyID = -1;
+		ReplaceAssets(frame.gameObject, frame._ModuleData);
+	}
+
+	[HarmonyPrefix]
+	[HarmonyPatch(typeof(MachineManager), nameof(MachineManager.SetRootAnimationOverride))]
+	private static void MachineManager_SetRootAnimationOverride(MachineManager __instance)
+	{
+		__instance._BM.BuildFrame_T._ModuleData._MyID = -1;
+		__instance._BM.BuildFrame_B._ModuleData._MyID = -1;
 	}
 }

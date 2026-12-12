@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -6,7 +5,6 @@ using System.Text.Json.Serialization;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.VFX;
-using UniverseLib;
 
 namespace ArchExpansionMod;
 
@@ -191,8 +189,14 @@ public class ModMachineBuild
 	[HarmonyPatch(typeof(BuildMachine._ExecuteBuildMachine_Q_d__48), nameof(BuildMachine._ExecuteBuildMachine_Q_d__48.MoveNext))]
 	private static void OnExecuteBuildMachine_Pre2(BuildMachine._ExecuteBuildMachine_Q_d__48 __instance)
 	{
-		if (__instance.__1__state != 0) return;
-		OnLoadMachine(__instance.__4__this.FileName, __instance.__4__this);
+		if (__instance.__1__state == 0)
+			OnLoadMachine(__instance.__4__this.FileName, __instance.__4__this);
+
+		if (__instance.__1__state == 4)
+		{
+			ModModuleLoader.ReplaceAssets(__instance.__4__this.BuildFrame_T.gameObject, __instance.__4__this.BuildFrame_T._ModuleData);
+			ModModuleLoader.ReplaceAssets(__instance.__4__this.BuildFrame_B.gameObject, __instance.__4__this.BuildFrame_B._ModuleData);
+		}
 	}
 
 	private static void OnLoadMachine(string FileName, BuildMachine build = null)
@@ -304,7 +308,8 @@ public class ModMachineBuild
 		var renders = root.GetComponentsInChildren<Renderer>();
 		foreach (var render in renders)
 		{
-			if (render.GetActualType() == typeof(VFXRenderer)) continue;
+			if (render == null) continue;
+			if (render.TryGetComponent<VisualEffect>(out var vfx)) continue;
 
 			bool IsSub = MyUtility.GetModuleDataInParent(render.transform)._SubPalette;
 			Material[] customMats = IsSub ? customMachineDatas[playerId].subMaterials : customMachineDatas[playerId].mainMaterials;
@@ -333,7 +338,9 @@ public class ModMachineBuild
 		var renders = root.GetComponentsInChildren<Renderer>();
 		foreach (var render in renders)
 		{
-			if (render.GetActualType() == typeof(VFXRenderer)) continue;
+			if (render) continue;
+			if (render.TryGetComponent<VisualEffect>(out var vfx)) continue;
+
 			bool IsSub = MyUtility.GetModuleDataInParent(render.transform)._SubPalette;
 			recoveredRendererMaterials.TryGetValue(render.GetInstanceID(), out var premadeArray);
 			ReassignMaterials(render, IsSub, playerId, premadeArray);

@@ -14,7 +14,7 @@ namespace ArchExpansionMod;
 
 public class ModAssetHandler
 {
-	static readonly string[] categories = ["Armors", "Coolers", "Generators", "Radars", "Thrusters", "Physics", "Specials", "Weapons", "Joints", "Ornaments"];
+	static readonly string[] categories = ["Armors", "Coolers", "Generators", "Radars", "Thrusters", "Physics", "Specials", "Weapons", "Joints", "Ornaments", "Frames Top", "Frames Bottom"];
 	public static Dictionary<string, VisualEffectAsset> vfxAssets = new()
 	{
 		{"BoostEffects_Trail", null},
@@ -61,7 +61,7 @@ public class ModAssetHandler
 			int loadedModules = 0;
 
 			Plugin.LogInfo($"Registering module definitions...");
-			for (int i = 0; i < 10; i++)
+			for (int i = 0; i < 12; i++)
 			{
 				List<string> category;
 				switch (i)
@@ -76,6 +76,8 @@ public class ModAssetHandler
 					case 7: category = modDef.weapons; break;
 					case 8: category = modDef.joints; break;
 					case 9: category = modDef.ornaments; break;
+					case 10: category = modDef.framesTop; break;
+					case 11: category = modDef.framesBottom; break;
 					default: continue;
 				}
 				foreach (var itemName in category)
@@ -89,7 +91,9 @@ public class ModAssetHandler
 						ModuleList moduleList = new() { _MdName = $"{modDef.bundleName}_{itemName}_DataDef", _name = $"{modDef.bundleName}_{itemName}" };
 						moduleDefLists.Add(new(moduleList._name, modDef.bundleName));
 
-						RegisterAsset<GameObject>($"Module/{moduleList._name}", $"{moduleRoot}{itemName}/Module.prefab", typeof(BundledAssetProvider), map, deps);
+						string moduleOrFrame = i < 10 ? "Module/" : "Frame/";
+
+						RegisterAsset<GameObject>($"{moduleOrFrame}{moduleList._name}", $"{moduleRoot}{itemName}/Module.prefab", typeof(BundledAssetProvider), map, deps);
 						RegisterAsset<Sprite>($"Sumb_{moduleList._name}", $"{moduleRoot}{itemName}/Thumb.png", typeof(BundledAssetProvider), map, deps);
 						RegisterAsset<ModuleDataDef>($"{moduleList._MdName}", $"{moduleRoot}{itemName}/DataDef.asset", typeof(BundledAssetProvider), map, deps);
 						// RegisterAsset<TranslationTable>($"Translation_{moduleList._name}", $"{moduleRoot}{itemName}/Translation.asset", typeof(BundledAssetProvider), map, deps);

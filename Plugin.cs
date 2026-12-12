@@ -47,6 +47,7 @@ public class Plugin : BasePlugin
 
 		var harmony = Harmony.CreateAndPatchAll(typeof(Main));
 		harmony.PatchAll(typeof(MainMenu));
+		harmony.PatchAll(typeof(ModModuleLoader));
 		harmony.PatchAll(typeof(ModMachineBuild));
 		harmony.PatchAll(typeof(ModMachineDesigner));
 		harmony.PatchAll(typeof(ModMachineDesignerUI));

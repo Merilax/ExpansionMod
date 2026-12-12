@@ -24,6 +24,8 @@ public class ModBundleParser
 		public List<string> weapons = [];
 		public List<string> joints = [];
 		public List<string> ornaments = [];
+		public List<string> framesTop = [];
+		public List<string> framesBottom = [];
 		public List<TranslationTable> translationTables = [];
 	}
 
@@ -97,6 +99,7 @@ public class ModBundleParser
 public class TranslationTable
 {
 	public string ID;
+	public bool isFrame;
 	public string English;
 	public string Japanese;
 	public string SimplifiedChinese;

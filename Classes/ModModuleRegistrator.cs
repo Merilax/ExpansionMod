@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.Localization.Settings;
@@ -19,28 +19,38 @@ public static class ModuleRegistrator
 		[], // Wep
 		[], // Joint
 		[], // Orna
+		[], // Frame Top
+		[], // Frame Bottom
 	];
 
 	// public static List<string> translationAssetKeys = [];
 
 	public static void PopulateModuleList()
 	{
-		for (int i = 0; i < AllItemList.AllModuleList.Count; i++)
+		for (int i = 0; i < 12; i++)
 		{
 			if (moduleLists[i].Count == 0) continue;
 
-			int oldLength = AllItemList.AllModuleList[i].Count;
-			int newLength = oldLength + moduleLists[i].Count;
-			var newArr = new Il2CppReferenceArray<ModuleList>(newLength);
-
-			for (int j = 0; j < newLength; j++)
+			if (i < 10)
 			{
-				if (j < oldLength)
-					newArr[j] = AllItemList.AllModuleList[i][j];
-				else
-					newArr[j] = moduleLists[i][j - oldLength];
+				var newArr = AllItemList.AllModuleList[i].ToList();
+				foreach (var item in moduleLists[i])
+				{
+					newArr.Add(item);
+					ModModuleLoader.partIsFrame.Add(item._name, false);
+				}
+				AllItemList.AllModuleList[i] = newArr.ToArray();
 			}
-			AllItemList.AllModuleList[i] = newArr;
+			else
+			{
+				var newArr = AllItemList.AllFrameList[i - 10].ToList();
+				foreach (var item in moduleLists[i])
+				{
+					newArr.Add(item);
+					ModModuleLoader.partIsFrame.Add(item._name, true);
+				}
+				AllItemList.AllFrameList[i - 10] = newArr.ToArray();
+			}
 		}
 	}
 
@@ -70,8 +80,16 @@ public static class ModuleRegistrator
 			Plugin.LogDebug($"Translating bundle: {modDef.bundleName}");
 			foreach (var table in modDef.translationTables)
 			{
-				if (!table.ID.StartsWith("mod_"))
-					table.ID = "mod_" + table.ID;
+				if (table.isFrame)
+				{
+					if (!table.ID.StartsWith("afl_"))
+						table.ID = "afl_" + table.ID;
+				}
+				else
+				{
+					if (!table.ID.StartsWith("mod_"))
+						table.ID = "mod_" + table.ID;
+				}
 				Plugin.LogDebug($"- ID: {table.ID}");
 				tableChineseSimplified.AddEntry(table.ID, table.SimplifiedChinese);
 				tableChineseTraditional.AddEntry(table.ID, table.TraditionalChinese);
