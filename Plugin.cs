@@ -67,7 +67,6 @@ public class Plugin : BasePlugin
 		ModuleRegistrator.PopulateThumbnails();
 
 		ModRegistry.Register(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION, RequirementScope.Everyone, VersionStrictness.Exact, () => ModBundleParser.loadedModRecords);
-		RPCComms.RPC_Register(MyPluginInfo.PLUGIN_GUID, "SetCustomData", OnlineHelper.RPC_SetCustomData);
 	}
 	public static void LogInfo(object data) => Log.LogInfo(data);
 	public static void LogWarning(object data) => Log.LogWarning(data);
@@ -89,6 +88,7 @@ public class Main
 	{
 		ModuleRegistrator.PopulateLocalization();
 		LocalizationSettings.add_SelectedLocaleChanged((Il2CppSystem.Action<UnityEngine.Localization.Locale>)((locale) => ModuleRegistrator.PopulateLocalization()));
+		RPCComms.RPC_Register(MyPluginInfo.PLUGIN_GUID, "SetCustomData", OnlineHelper.RPC_SetCustomData);
 	}
 
 	[HarmonyPrefix]
