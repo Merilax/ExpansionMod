@@ -179,15 +179,15 @@ public class ModMachineBuild
 	}
 
 	[HarmonyPrefix]
-	[HarmonyPatch(typeof(BuildMachine._ExecuteBuildMachine_Q_d__48), nameof(BuildMachine._ExecuteBuildMachine_Q_d__48.MoveNext))]
-	private static void OnExecuteBuildMachine_Pre1(BuildMachine._ExecuteBuildMachine_Q_d__48 __instance)
+	[HarmonyPatch(typeof(BuildMachine._ExecuteBuildMachine_Q_d__47), nameof(BuildMachine._ExecuteBuildMachine_Q_d__47.MoveNext))]
+	private static void OnExecuteBuildMachine_Pre1(BuildMachine._ExecuteBuildMachine_Q_d__47 __instance)
 	{
 		if (__instance.__1__state != 0) return;
 		OnLoadMachine(__instance.__4__this.FileName, __instance.__4__this);
 	}
 	[HarmonyPrefix]
-	[HarmonyPatch(typeof(BuildMachine._ExecuteBuildMachine_Q_d__49), nameof(BuildMachine._ExecuteBuildMachine_Q_d__49.MoveNext))]
-	private static void OnExecuteBuildMachine_Pre2(BuildMachine._ExecuteBuildMachine_Q_d__49 __instance)
+	[HarmonyPatch(typeof(BuildMachine._ExecuteBuildMachine_Q_d__48), nameof(BuildMachine._ExecuteBuildMachine_Q_d__48.MoveNext))]
+	private static void OnExecuteBuildMachine_Pre2(BuildMachine._ExecuteBuildMachine_Q_d__48 __instance)
 	{
 		if (__instance.__1__state == 0)
 			OnLoadMachine(__instance.__4__this.FileName, __instance.__4__this);
