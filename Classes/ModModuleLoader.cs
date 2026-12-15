@@ -53,7 +53,7 @@ public class ModModuleLoader : MonoBehaviour
 				{
 					if (matName.StartsWith(replacedMaterials[j]))
 					{
-						mat = new(ModMachineBuild.customMachineDatas[0].mainMaterials[j]);
+						mat = new(ModMachineBuild.customMachineDatas[OnlineHelper.myPlayerID].mainMaterials[j]);
 						mats.Add(mat);
 						break;
 					}

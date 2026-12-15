@@ -99,12 +99,14 @@ public class ModMachineDesignerUI
 	private static void MachineDesignerUI_Paint_RefreshMaterialData_Post(MachineDesignerUI __instance, MaterialData md)
 	{
 		if (ModMachineBuild.currentEditMaterialIndex < 0) return;
+
 		int playerId = OnlineHelper.myPlayerID;
-		List<MaterialData> materialDatas = __instance.MDM.CurrentPaletteIsMain ? ModMachineBuild.customMachineDatas[playerId].mainMatData : ModMachineBuild.customMachineDatas[playerId].subMatData;
+		var customMachineData = ModMachineBuild.customMachineDatas[playerId];
+		List<MaterialData> materialDatas = __instance.MDM.CurrentPaletteIsMain ? customMachineData.mainMatData : customMachineData.subMatData;
 
 		ModMachineBuild.CopyMatData(md, materialDatas[ModMachineBuild.currentEditMaterialIndex]);
 
-		if (playerId == OnlineHelper.myPlayerID || playerId == -1) ModMachineBuild.myCustomData = ModMachineBuild.customMachineDatas[playerId];
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) ModMachineBuild.myCustomData = customMachineData;
 	}
 }
 
@@ -134,7 +136,8 @@ public class ModMachineDesigner
 		if (num >= 7 && num <= 10)
 		{
 			__runOriginal = false;
-			List<MaterialData> materialDatas = __instance.CurrentPaletteIsMain ? ModMachineBuild.customMachineDatas[playerId].mainMatData : ModMachineBuild.customMachineDatas[playerId].subMatData;
+			var customMachineData = ModMachineBuild.customMachineDatas[playerId];
+			List<MaterialData> materialDatas = __instance.CurrentPaletteIsMain ? customMachineData.mainMatData : customMachineData.subMatData;
 			MaterialData matData = materialDatas[num - 7];
 			__instance._UI.Paint_RefreshMaterialSettingUI(matData);
 			__instance.CurrentEditMaterial = matData;
@@ -146,7 +149,8 @@ public class ModMachineDesigner
 	private static void MachineDesignerMain_PaintCopy(MachineDesignerMain __instance)
 	{
 		int playerId = OnlineHelper.myPlayerID;
-		ModMachineBuild.copiedMatData = __instance.CurrentPaletteIsMain ? ModMachineBuild.customMachineDatas[playerId].mainMatData : ModMachineBuild.customMachineDatas[playerId].subMatData;
+		var customMachineData = ModMachineBuild.customMachineDatas[playerId];
+		ModMachineBuild.copiedMatData = __instance.CurrentPaletteIsMain ? customMachineData.mainMatData : customMachineData.subMatData;
 	}
 
 	[HarmonyPrefix]
@@ -155,19 +159,20 @@ public class ModMachineDesigner
 	{
 		int playerId = OnlineHelper.myPlayerID;
 		if (ModMachineBuild.copiedMatData == null) return;
+		var customMachineData = ModMachineBuild.customMachineDatas[playerId];
 		if (__instance.CurrentPaletteIsMain)
 		{
-			var data = ModMachineBuild.customMachineDatas[playerId];
+			var data = customMachineData;
 			data.mainMatData = ModMachineBuild.copiedMatData;
-			ModMachineBuild.customMachineDatas[playerId] = data;
+			customMachineData = data;
 		}
 		else
 		{
-			var data = ModMachineBuild.customMachineDatas[playerId];
+			var data = customMachineData;
 			data.subMatData = ModMachineBuild.copiedMatData;
-			ModMachineBuild.customMachineDatas[playerId] = data;
+			customMachineData = data;
 		}
 
-		if (playerId == OnlineHelper.myPlayerID || playerId == -1) ModMachineBuild.myCustomData = ModMachineBuild.customMachineDatas[playerId];
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) ModMachineBuild.myCustomData = customMachineData;
 	}
 }

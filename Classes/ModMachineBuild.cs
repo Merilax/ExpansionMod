@@ -24,8 +24,8 @@ public class ModMachineBuild
 			string[] matNames = ["M_Glass", "M_Extra1", "M_Extra2", "M_Extra3", "S_Glass", "S_Extra1", "S_Extra2", "S_Extra3"];
 			for (int i = 0; i < 4; i++)
 			{
-				mainMaterials[i] = new(Plugin.assets.LoadAsset<Material>(matNames[i]));
-				subMaterials[i] = new(Plugin.assets.LoadAsset<Material>(matNames[i + 4]));
+				mainMaterials[i] = new(Plugin.assets.LoadAsset<Material>(matNames[i])) { hideFlags = HideFlags.DontUnloadUnusedAsset };
+				subMaterials[i] = new(Plugin.assets.LoadAsset<Material>(matNames[i + 4])) { hideFlags = HideFlags.DontUnloadUnusedAsset };
 				if (i == 0) continue;
 				mainMaterials[i].shader = mechShader;
 				mainMaterials[i].SetFloat("_MetallicPow", 0f);
@@ -201,19 +201,34 @@ public class ModMachineBuild
 
 	private static void OnLoadMachine(string FileName, BuildMachine build = null)
 	{
-		Plugin.LogInfo(FileName);
-		if (!FileName.StartsWith("Machine")) return;
-		string slotNum = FileName[11..14];
-
-		if (File.Exists(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json")))
+		Plugin.LogInfo("Loading mech data: " + FileName);
+		if (FileName.StartsWith("Machine"))
 		{
-			string stream = File.ReadAllText(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json"));
-			CustomMachineData data = JsonSerializer.Deserialize<CustomMachineData>(stream, Plugin.jsonInlineOptions);
-			UpdateCustomMachineData(data, OnlineHelper.myPlayerID);
+			string slotNum = FileName[11..14];
+
+			if (File.Exists(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json")))
+			{
+				string stream = File.ReadAllText(Path.Combine(Plugin.CUSTOM_MACHINE_PATH, $"Arc{slotNum}", $"Arc{slotNum}.json"));
+				CustomMachineData data = JsonSerializer.Deserialize<CustomMachineData>(stream, Plugin.jsonInlineOptions);
+				UpdateCustomMachineData(data, OnlineHelper.myPlayerID);
+			}
+			else
+			{
+				OnSaveMachine(FileName);
+			}
 		}
 		else
 		{
-			OnSaveMachine(FileName);
+			if (FileName.StartsWith("ArchExp_"))
+			{
+				// TODO custom materials are deleted after NPCs unload
+			}
+			else
+			{
+				// for (int i = 1; i < 6; i++)
+				// 	if (MaterialPooler.ins.customMachineDatas[i].mainMaterials[0] == null)
+				// 		MaterialPooler.ins.customMachineDatas[i] = new();
+			}
 		}
 	}
 
@@ -237,20 +252,22 @@ public class ModMachineBuild
 		if (NetworkManager.ins != null && NetworkManager.ins.curGameMode != NetworkManager.NetworkGameMode.offline)
 			playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
 
-		List<MaterialData> materialDatas = IsMain ? customMachineDatas[playerId].mainMatData : customMachineDatas[playerId].subMatData;
-		Material[] materials = IsMain ? customMachineDatas[playerId].mainMaterials : customMachineDatas[playerId].subMaterials;
+		var customMachineData = customMachineDatas[playerId];
+		List<MaterialData> materialDatas = IsMain ? customMachineData.mainMatData : customMachineData.subMatData;
+		Material[] materials = IsMain ? customMachineData.mainMaterials : customMachineData.subMaterials;
 		for (int i = 0; i < 4; i++)
 		{
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
 		}
 
-		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineDatas[playerId];
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineData;
 	}
 
 	[HarmonyPrefix]
 	[HarmonyPatch(typeof(BuildMachine), nameof(BuildMachine.RefreshCompositeMechShader))]
 	private static void BuildMachine_RefreshCompositeMechShader(Material m, MaterialData md, ref bool __runOriginal)
 	{
+		if (m == null) { Plugin.LogWarning("ERR: No shader"); return; }
 		if (m.shader.name != "Shader Graphs/CompositeMechShader")
 		{
 			__runOriginal = false;
@@ -282,16 +299,17 @@ public class ModMachineBuild
 		if (NetworkManager.ins != null && NetworkManager.ins.curGameMode != NetworkManager.NetworkGameMode.offline)
 			playerId = __instance.MachineRoot.GetComponent<StatusManager>()._sync?.playerID - 1 ?? OnlineHelper.myPlayerID;
 
-		List<MaterialData> materialDatas = customMachineDatas[playerId].mainMatData;
-		Material[] materials = customMachineDatas[playerId].mainMaterials;
+		var customMachineData = customMachineDatas[playerId];
+		List<MaterialData> materialDatas = customMachineData.mainMatData;
+		Material[] materials = customMachineData.mainMaterials;
 		for (int i = 0; i < 4; i++)
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
-		materialDatas = customMachineDatas[playerId].subMatData;
-		materials = customMachineDatas[playerId].subMaterials;
+		materialDatas = customMachineData.subMatData;
+		materials = customMachineData.subMaterials;
 		for (int i = 0; i < 4; i++)
 			__instance.RefreshCompositeMechShader(materials[i], materialDatas[i], materialDatas[i]._color);
 
-		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineDatas[playerId];
+		if (playerId == OnlineHelper.myPlayerID || playerId == -1) myCustomData = customMachineData;
 	}
 
 	private static Dictionary<int, Il2CppSystem.Collections.Generic.List<Material>> recoveredRendererMaterials = [];
