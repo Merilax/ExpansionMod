@@ -113,8 +113,8 @@ public class ModMachineDesignerUI
 public class ModMachineDesigner
 {
 	[HarmonyPrefix]
-	[HarmonyPatch(typeof(MachineDesignerMain._ModuleLoader_d__86), nameof(MachineDesignerMain._ModuleLoader_d__86.MoveNext))]
-	public static void ModuleLoader(MachineDesignerMain._ModuleLoader_d__86 __instance, ref bool __runOriginal, ref bool __result)
+	[HarmonyPatch(typeof(MachineDesignerMain._ModuleLoader_d__98), nameof(MachineDesignerMain._ModuleLoader_d__98.MoveNext))]
+	public static void ModuleLoader(MachineDesignerMain._ModuleLoader_d__98 __instance, ref bool __runOriginal, ref bool __result)
 	{
 		Plugin.LogDebug("ModuleLoader: " + __instance.path);
 		if (ModBundleParser.IsValidPrefix(__instance.path))
